@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>명함인식</title>
+<meta name="description" content="명함을 찍으면 휴대폰 안에서 자동으로 읽어 명함첩에 저장합니다.">
+<meta name="theme-color" content="#2457d6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="명함인식">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>명함인식</h1>
+  <nav>
+    <button class="tab active" data-view="scan">촬영</button>
+    <button class="tab" data-view="list">명함첩 <span id="count"></span></button>
+    <button class="tab" data-view="more" aria-label="설정">⋯</button>
+  </nav>
+</header>
+
+<div id="installBar" class="install-bar hidden">
+  <span id="installText">홈 화면에 추가하면 앱처럼 쓰고, 명함첩이 지워지지 않습니다.</span>
+  <button id="btnInstall" class="primary small-btn hidden">설치</button>
+  <button id="btnInstallClose" class="small-btn" aria-label="닫기">✕</button>
+</div>
+
+<main>
+  <!-- 촬영 -->
+  <section id="view-scan" class="view active">
+    <div class="panel capture">
+      <div class="camera-box" id="cameraBox">
+        <video id="video" playsinline muted autoplay></video>
+        <div class="guide"><span>명함을 틀 안에 꽉 차게 맞춰 주세요</span></div>
+        <img id="preview" alt="촬영한 명함">
+        <div class="placeholder"><p>📇</p><p>카메라를 켜거나 사진을 선택하세요</p></div>
+      </div>
+      <div class="actions">
+        <button id="btnCamera" class="primary">카메라 켜기</button>
+        <button id="btnShot" class="primary hidden">촬영</button>
+        <label class="btn">사진 선택<input id="fileInput" type="file" accept="image/*" hidden></label>
+        <button id="btnRetake" class="hidden">다시 찍기</button>
+      </div>
+      <p class="muted small">사진은 휴대폰 안에서만 인식·저장되며 외부로 보내지 않습니다.</p>
+    </div>
+
+    <div class="panel result">
+      <div class="status" id="status">명함을 촬영하면 여기에서 인식 결과를 확인하고 고칠 수 있습니다.</div>
+      <div class="progress hidden" id="progress"><div></div></div>
+      <form id="cardForm" class="hidden" autocomplete="off">
+        <div class="grid" id="scanGrid"></div>
+        <details>
+          <summary>인식된 원문 보기 <span id="meta" class="muted"></span></summary>
+          <ul id="rawLines"></ul>
+        </details>
+        <div class="actions">
+          <button type="submit" class="primary" id="btnSave">명함첩에 저장</button>
+          <button type="button" id="btnCancel">취소</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- 명함첩 -->
+  <section id="view-list" class="view">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="이름·회사·전화번호 검색">
+      <button id="btnCsv">엑셀(CSV)</button>
+      <button id="btnVcf">연락처(vCard)</button>
+    </div>
+    <div id="cardList" class="card-list"></div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="view-more" class="view">
+    <div class="panel">
+      <h3>백업</h3>
+      <p class="muted small">명함첩은 이 휴대폰의 브라우저 안에만 저장됩니다. 휴대폰을 바꾸거나 브라우저 데이터를 지우면 사라지니, 가끔 백업해 두세요.</p>
+      <div class="actions">
+        <button id="btnBackup" class="primary">백업 파일 만들기</button>
+        <label class="btn">백업에서 복원<input id="restoreInput" type="file" accept="application/json,.json" hidden></label>
+      </div>
+      <p class="muted small" id="storageInfo"></p>
+    </div>
+    <div class="panel">
+      <h3>인식 엔진</h3>
+      <p class="muted small">처음 한 번 한글 인식 모델(약 10MB)을 내려받습니다. 이후에는 인터넷 없이도 인식됩니다.</p>
+      <div class="actions"><button id="btnWarmup">지금 미리 내려받기</button></div>
+    </div>
+    <div class="panel">
+      <h3>정보</h3>
+      <p class="small" id="about"></p>
+    </div>
+  </section>
+</main>
+
+<dialog id="editDialog">
+  <form method="dialog" id="editForm">
+    <h3>명함 수정</h3>
+    <img id="editImage" alt="">
+    <div class="grid" id="editGrid"></div>
+    <div class="actions">
+      <button value="save" class="primary">저장</button>
+      <button value="vcf" type="submit">연락처에 추가</button>
+      <button value="delete" class="danger">삭제</button>
+      <button value="cancel">닫기</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>명함인식 파서 시험</title>
+<style>body{font-family:system-ui,"Malgun Gothic";margin:20px}.ok{color:#1e8e3e}.ng{color:#c0392b}pre{background:#f4f5f7;padding:8px}</style></head>
+<body>
+<h1>파서 시험 (Python과 같은 정답 세트)</h1>
+<p id="summary">실행 중…</p>
+<div id="out"></div>
+<script type="module">
+import { loadParser, parseText, formatPhone, repairEmail, joinSpacedHangul } from "../js/parser.js";
+const out = document.getElementById("out");
+const parser = await loadParser("../");
+const cases = await (await fetch("cases.json")).json();
+let total = 0, hit = 0, fails = [];
+for (const c of cases) {
+  const card = parseText(parser, c.text);
+  for (const [k, v] of Object.entries(c.expected)) {
+    total++;
+    const got = card[k];
+    const ok = JSON.stringify(got) === JSON.stringify(v);
+    if (ok) hit++; else fails.push(`${c.id}.${k}: 실제=${JSON.stringify(got)} 기대=${JSON.stringify(v)}`);
+  }
+}
+const unit = [
+  [formatPhone("010.1234.5678"), "010-1234-5678"], [formatPhone("01012345678"), "010-1234-5678"],
+  [formatPhone("(02) 123-4567"), "02-123-4567"], [formatPhone("+82-2-1234-5678"), "02-1234-5678"],
+  [formatPhone("+82 10 1234 5678"), "010-1234-5678"], [formatPhone("0505-123-4567"), "0505-123-4567"],
+  [formatPhone("1588-1234"), "1588-1234"],
+  [repairEmail("gildong hong@hanbit-techcokr"), "gildong.hong@hanbit-tech.co.kr"],
+  [joinSpacedHangul(["홍", "길", "동", "부장"]).join(","), "홍길동,부장"],
+];
+for (const [got, exp] of unit) { total++; if (got === exp) hit++; else fails.push(`단위: 실제=${got} 기대=${exp}`); }
+const pass = fails.length === 0;
+document.getElementById("summary").innerHTML = `<b class="${pass ? "ok" : "ng"}">규칙 v${parser.version}: ${hit}/${total} 통과 (${(hit / total * 100).toFixed(1)}%)</b>`;
+out.innerHTML = fails.length ? `<pre class="ng">${fails.join("\n")}</pre>` : "";
+window.__result = { total, hit, fails };
+</script>
+</body>
+</html>

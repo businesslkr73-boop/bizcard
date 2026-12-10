@@ -1,0 +1,156 @@
+[
+ {
+  "id": "kr_basic",
+  "text": "주식회사 한빛테크\n홍길동\n영업본부 부장\nM. 010-1234-5678\nT. 02-555-1234  F. 02-555-1235\nE-mail: gildong.hong@hanbit-tech.co.kr\n서울특별시 강남구 테헤란로 123, 10층\nwww.hanbit-tech.co.kr\n",
+  "expected": {
+   "company": "주식회사 한빛테크",
+   "name": "홍길동",
+   "title": "부장",
+   "department": "영업본부",
+   "mobile": "010-1234-5678",
+   "tel": "02-555-1234",
+   "fax": "02-555-1235",
+   "email": "gildong.hong@hanbit-tech.co.kr",
+   "address": "서울특별시 강남구 테헤란로 123, 10층",
+   "website": "www.hanbit-tech.co.kr"
+  }
+ },
+ {
+  "id": "name_with_title_same_line",
+  "text": "(주)미래솔루션\n김영희 과장\n경영지원팀\nHP 010.9876.5432\nTel 031-123-4567 / Fax 031-123-4568\nyounghee@mirae.com\n경기도 성남시 분당구 판교역로 235 (우)13494\n",
+  "expected": {
+   "company": "(주)미래솔루션",
+   "name": "김영희",
+   "title": "과장",
+   "department": "경영지원팀",
+   "mobile": "010-9876-5432",
+   "tel": "031-123-4567",
+   "fax": "031-123-4568",
+   "email": "younghee@mirae.com"
+  }
+ },
+ {
+  "id": "spaced_name_and_unlabeled_phones",
+  "text": "이 순 신\n대표이사\n바다물산 주식회사\n010 2222 3333\n051-777-8888\n부산광역시 해운대구 센텀중앙로 97\n",
+  "expected": {
+   "name": "이순신",
+   "title": "대표이사",
+   "company": "바다물산 주식회사",
+   "mobile": "010-2222-3333",
+   "tel": "051-777-8888",
+   "address": "부산광역시 해운대구 센텀중앙로 97"
+  }
+ },
+ {
+  "id": "researcher_compound_title",
+  "text": "한국가상기술연구원\n박지민\n선임연구원\nAI연구센터\nT +82-42-860-1234\nM +82 10-5555-6666\njimin.park@kvti.re.kr\n",
+  "expected": {
+   "company": "한국가상기술연구원",
+   "name": "박지민",
+   "title": "선임연구원",
+   "department": "AI연구센터",
+   "tel": "042-860-1234",
+   "mobile": "010-5555-6666",
+   "email": "jimin.park@kvti.re.kr"
+  }
+ },
+ {
+  "id": "english_card",
+  "text": "BLUE OCEAN Co., Ltd.\nJohn Smith\nSales Manager\nMobile 010-3333-4444\njohn.smith @ blueocean.com\n",
+  "expected": {
+   "company": "BLUE OCEAN Co., Ltd.",
+   "name": "John Smith",
+   "title": "Sales Manager",
+   "mobile": "010-3333-4444",
+   "email": "john.smith@blueocean.com"
+  }
+ },
+ {
+  "id": "rep_number",
+  "text": "㈜행복상사\n최민수 대리\n대표전화 1588-1234\n휴대폰 01077778888\n",
+  "expected": {
+   "company": "㈜행복상사",
+   "name": "최민수",
+   "title": "대리",
+   "tel": "1588-1234",
+   "mobile": "010-7777-8888"
+  }
+ },
+ {
+  "id": "real_easyocr_sample_kr",
+  "text": "주식회사 한빛테크\n홍길동 영업본부 부장\nM. 010-1234-5678\nT 02-555-1234 F 02-555-1235\nE; gildong hong@hanbit-techcokr\n서울특별시 강남구 테혜란로 123, 10총\nWWW hanbit-tech.co.kr\n",
+  "expected": {
+   "company": "주식회사 한빛테크",
+   "name": "홍길동",
+   "title": "부장",
+   "department": "영업본부",
+   "mobile": "010-1234-5678",
+   "tel": "02-555-1234",
+   "fax": "02-555-1235",
+   "email": "gildong.hong@hanbit-tech.co.kr",
+   "address": "서울특별시 강남구 테헤란로 123, 10층",
+   "website": "www.hanbit-tech.co.kr",
+   "extra": []
+  }
+ },
+ {
+  "id": "email_domain_cross_check",
+  "text": "E. gildong hong@hanbit-techco.kr\nWWW_ hanbit-tech.co.kr\n",
+  "expected": {
+   "email": "gildong.hong@hanbit-tech.co.kr",
+   "website": "www.hanbit-tech.co.kr"
+  }
+ },
+ {
+  "id": "tesseract_glued_dept_title",
+  "text": "(주)미래솔루션\n김영희 경영지원팀과장\nHP 010-9876-5432\nTel 031-123-4567 Fax 031-123-4568\nyounghee@mirae.com\n경기도 성남시 분당구 판교역로 235\n",
+  "expected": {
+   "company": "(주)미래솔루션",
+   "name": "김영희",
+   "department": "경영지원팀",
+   "title": "과장",
+   "mobile": "010-9876-5432",
+   "tel": "031-123-4567",
+   "fax": "031-123-4568",
+   "address": "경기도 성남시 분당구 판교역로 235"
+  }
+ },
+ {
+  "id": "glued_name_title_and_spaced_name",
+  "text": "박민수대리\n한빛상사\n",
+  "expected": {
+   "name": "박민수",
+   "title": "대리",
+   "company": "한빛상사"
+  }
+ },
+ {
+  "id": "spaced_name_with_title",
+  "text": "정 하 늘 팀장\n디자인팀\n",
+  "expected": {
+   "name": "정하늘",
+   "title": "팀장",
+   "department": "디자인팀"
+  }
+ },
+ {
+  "id": "compound_titles_not_split",
+  "text": "이도윤\n영업부장\n",
+  "expected": {
+   "name": "이도윤",
+   "title": "영업부장"
+  }
+ },
+ {
+  "id": "tesseract_photo_noise",
+  "text": "주식회사 한빛테크\n홍길동 _ 영업본부 부장\nM. 010-1234-5678\nT. 02-555-1234 F. 02-555-1235\nE. gildong.hong@hanbit-tech.co kr\nwww.hanbit-tech.co kr\n",
+  "expected": {
+   "name": "홍길동",
+   "department": "영업본부",
+   "title": "부장",
+   "email": "gildong.hong@hanbit-tech.co.kr",
+   "website": "www.hanbit-tech.co.kr",
+   "extra": []
+  }
+ }
+]
