@@ -1,6 +1,6 @@
 // 서비스 워커: 앱 화면과 인식 엔진을 휴대폰에 저장해 인터넷 없이도 실행되게 한다.
 // 앱을 고치면 CACHE 버전을 올린다 (tools/build_webapp.py 가 VERSION 으로 자동 갱신).
-const CACHE = "bizcard-v1.2.0";
+const CACHE = "bizcard-v1.2.1";
 const SHELL = [
   "./", "index.html", "css/style.css", "manifest.webmanifest", "rules.json", "version.json",
   "js/app.js", "js/parser.js", "js/ocr.js", "js/db.js", "js/exporter.js",
@@ -28,7 +28,8 @@ self.addEventListener("fetch", (e) => {
       const hit = await c.match(req);
       if (hit) return hit;
       const res = await fetch(req);
-      if (res.ok) c.put(req, res.clone());
+      // <script>·importScripts 로 받은 CDN 파일은 '불투명(opaque)' 응답이라 ok가 false → 따로 허용
+      if (res.ok || res.type === "opaque") c.put(req, res.clone());
       return res;
     }));
     return;
