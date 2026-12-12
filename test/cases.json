@@ -152,5 +152,38 @@
    "website": "www.hanbit-tech.co.kr",
    "extra": []
   }
+ },
+ {
+  "id": "name_pieces_with_english",
+  "text": "(주)가상테크놀로지\n박지 민 Park Ji-min | Manager\nM. 010-2345-6789\n",
+  "expected": {
+   "name": "박지민",
+   "mobile": "010-2345-6789"
+  }
+ },
+ {
+  "id": "name_with_romanized_no_title",
+  "text": "홍길동 Hong Gil-dong\n가상물산\n",
+  "expected": {
+   "name": "홍길동",
+   "company": "가상물산"
+  }
+ },
+ {
+  "id": "name_with_trailing_symbol",
+  "text": "홍길동.\n영업본부 부장\n",
+  "expected": {
+   "name": "홍길동",
+   "title": "부장",
+   "department": "영업본부"
+  }
+ },
+ {
+  "id": "surname_beats_word",
+  "text": "고객지원\n오세훈\n고객센터 1588-0000\n",
+  "expected": {
+   "name": "오세훈",
+   "tel": "1588-0000"
+  }
  }
 ]

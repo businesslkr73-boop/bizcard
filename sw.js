@@ -1,9 +1,9 @@
 // 서비스 워커: 앱 화면과 인식 엔진을 휴대폰에 저장해 인터넷 없이도 실행되게 한다.
 // 앱을 고치면 CACHE 버전을 올린다 (tools/build_webapp.py 가 VERSION 으로 자동 갱신).
-const CACHE = "bizcard-v1.2.1";
+const CACHE = "bizcard-v1.3.0";
 const SHELL = [
   "./", "index.html", "css/style.css", "manifest.webmanifest", "rules.json", "version.json",
-  "js/app.js", "js/parser.js", "js/ocr.js", "js/db.js", "js/exporter.js",
+  "js/app.js", "js/parser.js", "js/ocr.js", "js/camera.js", "js/db.js", "js/exporter.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
 ];
 

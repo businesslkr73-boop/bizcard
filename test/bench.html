@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>명함인식 이름 벤치마크</title>
+<style>body{font-family:system-ui,"Malgun Gothic";margin:16px}.ok{color:#1e8e3e}.ng{color:#c0392b}td,th{padding:3px 6px;border-bottom:1px solid #ddd;font-size:13px;vertical-align:top}table{border-collapse:collapse}</style></head>
+<body>
+<h1>이름 인식 벤치마크</h1>
+<p>가상 명함 사진(회색 배경·기울기·흐림)을 만들어 전체 인식 과정(OCR→파서)의 항목 정답률을 잽니다. <button id="run">실행</button></p>
+<p id="summary"></p>
+<table id="tbl"></table>
+<script type="module">
+import { recognize } from "../js/ocr.js";
+import { loadParser } from "../js/parser.js";
+
+const FONTS = { gothic: '"Malgun Gothic","Apple SD Gothic Neo",sans-serif', serif: '"Batang","AppleMyungjo",serif' };
+// [id, 이름, 배치, 글꼴, 흐림(px)]
+const CASES = [
+  ["alone", "홍길동", "alone", "gothic", 0],
+  ["same_line", "김영희", "same_line", "gothic", 0],
+  ["title_first", "이순신", "title_first", "gothic", 0],
+  ["with_english", "박지민", "with_english", "gothic", 0],
+  ["spaced", "최민수", "spaced", "gothic", 0],
+  ["four_chars", "남궁민수", "alone", "gothic", 0],
+  ["two_chars", "윤서", "same_line", "gothic", 0],
+  ["serif", "정하늘", "alone", "serif", 0],
+  ["serif_same_line", "강동원", "same_line", "serif", 0],
+  ["blur1", "오세훈", "same_line", "gothic", 3],
+  ["blur2", "한예슬", "alone", "gothic", 5],
+  ["light_gray", "임재범", "title_first", "gothic", 0],
+];
+
+function makeCard([id, name, layout, font, blur]) {
+  const c = document.createElement("canvas"); c.width = 4000; c.height = 3000;
+  const g = c.getContext("2d");
+  g.fillStyle = "#6b7078"; g.fillRect(0, 0, 4000, 3000);
+  g.save(); g.translate(2000, 1500); g.rotate((id.length % 5 - 2) * 0.012); g.translate(-2000, -1500);
+  if (blur) g.filter = `blur(${blur}px)`;
+  g.fillStyle = "#fbfaf6"; g.fillRect(400, 500, 3200, 1830);
+  const ink = id === "light_gray" ? "#555" : "#1a1a1a";
+  const f = (s, b) => (g.font = `${b ? "bold " : ""}${s}px ${FONTS[font]}`);
+  g.fillStyle = ink;
+  f(105, true); g.fillText("(주)가상테크놀로지", 600, 760);
+  const big = 175, small = 92;
+  if (layout === "alone") { f(big, true); g.fillText(name, 600, 1110); f(small); g.fillText("영업본부 부장", 600, 1250); }
+  if (layout === "same_line") { f(big, true); g.fillText(name, 600, 1130); f(small); g.fillText("영업본부 부장", 600 + big * (name.length + 0.6), 1115); }
+  if (layout === "title_first") { f(small); g.fillText("대표이사", 600, 1110); f(big, true); g.fillText(name, 1050, 1130); }
+  if (layout === "with_english") { f(big, true); g.fillText(name, 600, 1110); f(small); g.fillText("Park Ji-min  |  Manager", 1250, 1100); }
+  if (layout === "spaced") { f(big, true); g.fillText(name.split("").join(" "), 600, 1110); f(small); g.fillText("과장", 1500, 1100); }
+  f(82);
+  const y0 = layout === "alone" ? 1450 : 1400;
+  ["M. 010-2345-6789", "T. 02-321-4567  F. 02-321-4568", "E. sample@gasang-tech.co.kr", "서울특별시 중구 세종대로 110"].forEach((t, i) => g.fillText(t, 600, y0 + i * 150));
+  g.restore();
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+}
+
+async function run() {
+  const parser = await loadParser("../");
+  const tbl = document.getElementById("tbl");
+  tbl.innerHTML = "<tr><th>케이스</th><th>정답</th><th>인식 이름</th><th>직함</th><th>휴대폰</th><th>초</th><th>원문(이름 근처)</th></tr>";
+  let ok = 0, phoneOk = 0;
+  const rows = [];
+  for (const cs of CASES) {
+    const blob = await makeCard(cs);
+    const t0 = performance.now();
+    const ocr = await recognize(blob);
+    const card = parser.parse(ocr.lines);
+    const sec = ((performance.now() - t0) / 1000).toFixed(1);
+    const hit = card.name === cs[1];
+    ok += hit; phoneOk += card.mobile === "010-2345-6789";
+    rows.push({ id: cs[0], expect: cs[1], name: card.name, title: card.title, mobile: card.mobile, lines: ocr.lines.slice(0, 3).map((l) => l.text) });
+    tbl.insertAdjacentHTML("beforeend", `<tr><td>${cs[0]}</td><td>${cs[1]}</td><td class="${hit ? "ok" : "ng"}">${card.name || "(없음)"}</td><td>${card.title}</td><td>${card.mobile}</td><td>${sec}</td><td>${ocr.lines.slice(0, 3).map((l) => l.text).join(" / ")}</td></tr>`);
+  }
+  document.getElementById("summary").innerHTML = `<b class="${ok === CASES.length ? "ok" : "ng"}">이름 ${ok}/${CASES.length}</b> · 휴대폰 ${phoneOk}/${CASES.length}`;
+  window.__bench = { ok, total: CASES.length, phoneOk, rows };
+  return window.__bench;
+}
+document.getElementById("run").onclick = run;
+window.runBench = run;
+</script>
+</body>
+</html>

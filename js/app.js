@@ -3,6 +3,9 @@ import { CARD_FIELDS, loadParser } from "./parser.js";
 import { recognize, setProgressHandler, getWorker } from "./ocr.js";
 import { db, requestPersist } from "./db.js";
 import { toCsv, toVcard, toBackup, fromBackup, saveFile } from "./exporter.js";
+import { openCamera, backCameras, focusAt, sharpness, FocusTracker } from "./camera.js";
+
+export const MAKER = "feedback loop for everything";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -46,18 +49,41 @@ document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () 
 const canLiveCamera = !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
 if (!canLiveCamera) $("#btnCamera").classList.add("hidden");
 
+const focusBadge = $("#focusBadge"), camSelect = $("#camSelect");
+const tracker = new FocusTracker();
+let meterTimer = null;
+
+async function startCamera(deviceId) {
+  stopCamera(true);
+  stream = await openCamera(deviceId);
+  video.srcObject = stream;
+  await video.play();
+  box.className = "camera-box live";
+  $("#btnCamera").classList.add("hidden");
+  $("#btnShot").classList.remove("hidden");
+  $("#btnRetake").classList.add("hidden");
+  tracker.reset();
+  startFocusMeter();
+  fillCameraList();
+  $("#camTip").textContent = isIOS
+    ? "명함에서 15~20cm 떨어져 찍으세요. 너무 가까우면 초점이 안 맞습니다. 틀이 초록색이 되면 촬영하세요."
+    : "화면을 누르면 그 위치에 초점을 맞춥니다. 틀이 초록색이 되면 촬영하세요.";
+  getWorker().catch(() => {}); // 촬영하는 동안 인식 엔진을 미리 준비
+}
+
+// 후면 카메라가 여러 개면 고를 수 있게 (초점이 안 맞을 때 다른 렌즈로)
+async function fillCameraList() {
+  const cams = backCameras(await navigator.mediaDevices.enumerateDevices());
+  const cur = stream?.getVideoTracks()[0]?.getSettings().deviceId;
+  if (cams.length < 2) { camSelect.classList.add("hidden"); return; }
+  camSelect.innerHTML = cams.map((c, i) => `<option value="${esc(c.deviceId)}" ${c.deviceId === cur ? "selected" : ""}>${esc(c.label || `카메라 ${i + 1}`)}</option>`).join("");
+  camSelect.classList.remove("hidden");
+}
+camSelect.addEventListener("change", () => startCamera(camSelect.value).catch((e) => setStatus("카메라 전환 실패: " + e.message, "error")));
+
 $("#btnCamera").addEventListener("click", async () => {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
-    });
-    video.srcObject = stream;
-    await video.play();
-    box.className = "camera-box live";
-    $("#btnCamera").classList.add("hidden");
-    $("#btnShot").classList.remove("hidden");
-    $("#btnRetake").classList.add("hidden");
-    getWorker().catch(() => {}); // 촬영하는 동안 인식 엔진을 미리 준비
+    await startCamera();
   } catch (e) {
     const how = isIOS ? "설정 → 앱 → Safari → 카메라 → '허용'으로 바꾼 뒤 다시 여세요."
       : "주소창 왼쪽 자물쇠(또는 ⓘ) → 권한 → 카메라 '허용' 후 새로고침하세요.";
@@ -65,15 +91,45 @@ $("#btnCamera").addEventListener("click", async () => {
   }
 });
 
-function stopCamera() {
+// 화면을 누르면 그 위치에 초점 (지원 기기: 안드로이드 Chrome 등)
+box.addEventListener("click", async (e) => {
+  if (!stream || !box.classList.contains("live")) return;
+  const r = box.getBoundingClientRect();
+  const ring = document.createElement("div");
+  ring.className = "focus-ring"; ring.style.left = `${e.clientX - r.left}px`; ring.style.top = `${e.clientY - r.top}px`;
+  box.appendChild(ring); setTimeout(() => ring.remove(), 700);
+  tracker.reset();
+  await focusAt(stream.getVideoTracks()[0], (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+});
+
+const FOCUS_TEXT = { good: "초점 맞음 ✓ 촬영하세요", mid: "조금만 더… 흔들리지 않게", bad: "초점이 흐립니다 · 조금 멀리", none: "명함을 틀 안에 맞춰 주세요" };
+function startFocusMeter() {
+  clearInterval(meterTimer);
+  focusBadge.classList.remove("hidden");
+  meterTimer = setInterval(() => {
+    if (!video.videoWidth) return;
+    const r = guideRect();
+    const { level } = tracker.update(sharpness(video, r.sx, r.sy, r.sw, r.sh));
+    focusBadge.className = `focus-badge ${level}`;
+    focusBadge.textContent = FOCUS_TEXT[level];
+    $(".guide").classList.toggle("good", level === "good");
+  }, 250);
+}
+
+function stopCamera(keepButtons) {
+  clearInterval(meterTimer); meterTimer = null;
+  focusBadge.classList.add("hidden");
+  $(".guide").classList.remove("good");
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
+  if (keepButtons) return;
+  camSelect.classList.add("hidden");
   $("#btnShot").classList.add("hidden");
   if (canLiveCamera) $("#btnCamera").classList.remove("hidden");
 }
 
-// 화면의 안내 틀 영역만 잘라낸다 (배경 글자 제외 → 인식률 향상)
-function captureGuideArea() {
+// 화면의 안내 틀이 비디오 원본에서 차지하는 영역
+function guideRect() {
   const vw = video.videoWidth, vh = video.videoHeight;
   const br = box.getBoundingClientRect(), gr = $(".guide").getBoundingClientRect();
   const scale = Math.max(br.width / vw, br.height / vh);
@@ -82,16 +138,35 @@ function captureGuideArea() {
   let sx = (gr.left - br.left - m - ox) / scale, sy = (gr.top - br.top - m - oy) / scale;
   let sw = (gr.width + 2 * m) / scale, sh = (gr.height + 2 * m) / scale;
   sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
+  return { sx, sy, sw, sh };
+}
+
+// 촬영: 약 0.8초 동안 여러 장면을 보고 가장 선명한 장면을 고른다 (흔들림·초점 이동 보정)
+async function captureSharpest(frames = 8, gap = 100) {
+  const r = guideRect();
   const c = document.createElement("canvas");
-  c.width = Math.round(sw); c.height = Math.round(sh);
-  c.getContext("2d").drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
-  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
+  c.width = Math.round(r.sw); c.height = Math.round(r.sh);
+  const g = c.getContext("2d");
+  let best = -1;
+  for (let i = 0; i < frames; i++) {
+    const s = sharpness(video, r.sx, r.sy, r.sw, r.sh);
+    if (s > best) { best = s; g.drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, c.width, c.height); }
+    await new Promise((ok) => setTimeout(ok, gap));
+  }
+  console.debug("촬영 선명도", Math.round(best));
+  return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
 }
 
 $("#btnShot").addEventListener("click", async () => {
-  const blob = await captureGuideArea();
-  stopCamera();
-  run(blob);
+  $("#btnShot").disabled = true;
+  focusBadge.textContent = "가장 선명한 장면 고르는 중…";
+  try {
+    const blob = await captureSharpest();
+    stopCamera();
+    run(blob);
+  } finally {
+    $("#btnShot").disabled = false;
+  }
 });
 $("#fileInput").addEventListener("change", (e) => {
   const f = e.target.files[0];
@@ -306,7 +381,7 @@ if (isIOS && !standalone && !dismissed()) {
   try {
     version = (await (await fetch("version.json", { cache: "no-store" })).json()).version;
   } catch { /* 오프라인 */ }
-  $("#about").innerHTML = `명함인식 웹앱 v${esc(version)} · 인식: Tesseract.js(휴대폰 안에서 처리) · 저장: 이 기기 브라우저<br>
+  $("#about").innerHTML = `<b>${esc(MAKER)}</b><br>명함인식 웹앱 v${esc(version)} · 인식: Tesseract.js(휴대폰 안에서 처리) · 저장: 이 기기 브라우저<br>
     명함 사진과 정보는 이 기기 밖으로 전송되지 않습니다.`;
   parser = await loadParser("./");
   refreshCount();

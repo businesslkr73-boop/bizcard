@@ -96,28 +96,57 @@ function segmentsBySize(words) {
   return segs;
 }
 
-// 2단계: 신뢰도 낮은 줄을 글자 크기별 조각으로 잘라 '한 줄' 모드로 다시 읽는다
+// Tesseract는 글자 높이 30~50px에서 가장 정확하다. 조각을 이 크기로 맞추고 흰 여백을 둘러 새 캔버스로 만든다.
+const TARGET_H = 40;
+function cropScaled(canvas, x0, y0, x1, y1) {
+  const h = Math.max(1, y1 - y0), w = Math.max(1, x1 - x0);
+  const pad = Math.round(h * 0.2);
+  const sx = Math.max(0, x0 - pad), sy = Math.max(0, y0 - pad);
+  const sw = Math.min(canvas.width, x1 + pad) - sx, sh = Math.min(canvas.height, y1 + pad) - sy;
+  const scale = Math.min(2, Math.max(0.2, TARGET_H / h));
+  const margin = 16;
+  const c = document.createElement("canvas");
+  c.width = Math.round(sw * scale) + margin * 2; c.height = Math.round(sh * scale) + margin * 2;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(canvas, sx, sy, sw, sh, margin, margin, c.width - margin * 2, c.height - margin * 2);
+  return c;
+}
+
+// 2단계: 큰 글씨 줄·신뢰도 낮은 줄을 다시 읽는다. 두 가지 방법 중 신뢰도가 높은 쪽을 쓴다.
+//  ① 글자 크기별 조각으로 나눠 읽기 (큰 이름 + 작은 직함이 섞인 줄에 강함)
+//  ② 줄 전체를 한 번에 읽기 (명조체처럼 단어 상자가 글자 조각으로 쪼개지는 줄에 강함)
+async function readBox(worker, canvas, boxes) {
+  const x0 = Math.min(...boxes.map((b) => b.bbox.x0)), x1 = Math.max(...boxes.map((b) => b.bbox.x1));
+  const y0 = Math.min(...boxes.map((b) => b.bbox.y0)), y1 = Math.max(...boxes.map((b) => b.bbox.y1));
+  const { data } = await worker.recognize(cropScaled(canvas, x0, y0, x1, y1));
+  return { text: data.text.replace(/\s+/g, " ").trim(), conf: data.confidence, h: y1 - y0 };
+}
+
 async function rereadLine(worker, canvas, line) {
   const segs = segmentsBySize(line.words || []);
-  if (segs.length < 2) return null;
-  const parts = [];
+  const tries = [];
   await worker.setParameters({ tessedit_pageseg_mode: "7" });
   try {
-    for (const seg of segs) {
-      const x0 = Math.min(...seg.words.map((w) => w.bbox.x0)), x1 = Math.max(...seg.words.map((w) => w.bbox.x1));
-      const y0 = Math.min(...seg.words.map((w) => w.bbox.y0)), y1 = Math.max(...seg.words.map((w) => w.bbox.y1));
-      const pad = Math.round((y1 - y0) * 0.25);
-      const rectangle = { left: Math.max(0, x0 - pad), top: Math.max(0, y0 - pad),
-        width: Math.min(canvas.width, x1 + pad) - Math.max(0, x0 - pad), height: Math.min(canvas.height, y1 + pad) - Math.max(0, y0 - pad) };
-      const { data } = await worker.recognize(canvas, { rectangle });
-      parts.push({ text: data.text.replace(/\s+/g, " ").trim(), conf: data.confidence, h: seg.h });
+    tries.push([await readBox(worker, canvas, [line])]);                       // ② 줄 전체
+    if (segs.length >= 2 && segs.length <= 4) {                                // ① 크기별 조각 (조각이 너무 많으면 글자 단위로 쪼개진 것)
+      const parts = [];
+      for (const seg of segs) parts.push(await readBox(worker, canvas, seg.words));
+      tries.push(parts);
     }
   } finally {
     await worker.setParameters({ tessedit_pageseg_mode: "6" });
   }
-  const conf = parts.reduce((a, p) => a + p.conf, 0) / parts.length;
-  return { text: parts.map((p) => p.text).filter(Boolean).join(" "), conf, height: Math.max(...parts.map((p) => p.h)) };
+  const scored = tries.map((parts) => ({
+    text: parts.map((p) => p.text).filter(Boolean).join(" "),
+    conf: parts.reduce((a, p) => a + p.conf, 0) / parts.length,
+  }));
+  scored.sort((a, b) => b.conf - a.conf);
+  return scored[0];
 }
+
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
 /** 사진 → [{text, height, confidence}] (위→아래 줄 순서) */
 export async function recognize(blob) {
@@ -125,17 +154,23 @@ export async function recognize(blob) {
   const canvas = await prepareImage(blob);
   const worker = await getWorker();
   const { data } = await worker.recognize(canvas, {}, { blocks: true, text: true });
+  const raw = [];
+  for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) raw.push(l);
+  const medH = median(raw.map((l) => l.bbox.y1 - l.bbox.y0));
   const lines = [];
-  for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) {
+  for (const l of raw) {
     let text = l.text.replace(/\s+/g, " ").trim(), conf = l.confidence, height = l.bbox.y1 - l.bbox.y0;
-    if (isNoise(text, conf)) continue;
-    if (conf < 88) {
+    const big = height > medH * 1.5; // 이름·회사명처럼 크게 인쇄된 줄
+    // 잡음 판정보다 먼저 다시 읽는다: 큰 이름을 'S23'처럼 잘못 읽은 줄도 살릴 수 있게
+    if (conf < 88 || big) {
       const again = await rereadLine(worker, canvas, l);
-      if (again && again.text && again.conf > conf + 3) {
+      const better = again && again.text && (again.conf > conf + 3 || (isNoise(text, conf) && !isNoise(again.text, again.conf)));
+      if (better) {
         console.debug("2단계 재인식", JSON.stringify(text), "→", JSON.stringify(again.text), Math.round(conf), "→", Math.round(again.conf));
-        ({ text, conf, height } = again);
+        text = again.text; conf = again.conf;
       }
     }
+    if (isNoise(text, conf)) continue;
     lines.push({ text, height, confidence: conf / 100, y: l.bbox.y0 });
   }
   lines.sort((a, b) => a.y - b.y);

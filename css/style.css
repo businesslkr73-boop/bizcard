@@ -116,3 +116,19 @@ body { padding-bottom: env(safe-area-inset-bottom); }
   .toolbar button { flex: 1; justify-content: center; }
   .install-bar { padding: 8px 12px; }
 }
+
+/* v1.3 브랜드 · 초점 표시 */
+.brand { display: flex; flex-direction: column; line-height: 1.15; }
+.maker { font-size: .7rem; letter-spacing: .02em; opacity: .75; }
+.focus-badge { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px;
+  font-size: .85rem; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); pointer-events: none; transition: background .2s; }
+.focus-badge.good { background: rgba(30,142,62,.9); }
+.focus-badge.mid { background: rgba(214,140,0,.9); }
+.focus-badge.bad, .focus-badge.none { background: rgba(0,0,0,.6); }
+.camera-box.live .guide.good { border-color: #34c759; box-shadow: 0 0 0 9999px rgba(0,0,0,.35), 0 0 0 3px #34c759 inset; }
+.focus-ring { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; border: 2px solid #ffd60a; border-radius: 8px;
+  pointer-events: none; animation: ring .6s ease-out forwards; }
+@keyframes ring { from { transform: scale(1.4); opacity: 1; } to { transform: scale(1); opacity: .2; } }
+#camSelect { max-width: 11rem; }
+header nav .tab { white-space: nowrap; }
+@media (max-width: 420px) { .maker { font-size: .6rem; } header h1 { font-size: 1.05rem; } }

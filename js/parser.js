@@ -90,6 +90,8 @@ export class CardParser {
     this.addrKw = rules.address_keywords;
     this.addrPats = rules.address_patterns.map((p) => new RegExp(p.source, p.flags));
     this.stopwords = new Set(rules.name_stopwords);
+    this.surnames = new Set(rules.surnames || []);
+    this.surnamesTwo = new Set(rules.surnames_two || []);
     this.fixes = (rules.ocr_fixes || []).map((f) => [new RegExp(f.source, f.flags + "g"), f.replace]);
   }
 
@@ -163,6 +165,39 @@ export class CardParser {
     return this.deptWeak.some((s) => tok.endsWith(s)) && tok.length >= 4 && isHangul(tok);
   }
 
+  // ---------- 이름 ----------
+  static nameOf(tok) { return tok.replace(/^[^가-힣]+|[^가-힣]+$/g, ""); } // '홍길동.' → '홍길동'
+
+  isName(tok) {
+    const n = CardParser.nameOf(tok);
+    return HANGUL_NAME_RE.test(n) && !this.stopwords.has(n) && !this.titleSet.has(n) && !this.isDept(n);
+  }
+
+  hasSurname(name) {
+    if (name.length === 4) return this.surnamesTwo.has(name.slice(0, 2)); // 네 글자는 두 글자 성
+    return this.surnames.has(name[0]);
+  }
+
+  // 글자가 클수록, 성씨로 시작할수록 이름일 가능성이 높다
+  nameScore(height, name) { return height + (this.hasSurname(name) ? 8 : -8); }
+
+  // 쪼개 읽은 이름 합치기: ['박지','민'] → ['박지민']
+  mergeNamePieces(toks) {
+    const out = [];
+    for (const t of toks) {
+      if (out.length) {
+        const a = out[out.length - 1], b = t;
+        if (isHangul(a) && isHangul(b) && Math.min(a.length, b.length) === 1 && a.length + b.length >= 3 && a.length + b.length <= 4
+            && ![a, b].some((x) => this.isTitle(x) || this.isDept(x))) {
+          out[out.length - 1] = a + b;
+          continue;
+        }
+      }
+      out.push(t);
+    }
+    return out;
+  }
+
   splitGlued(toks) {
     const out = [];
     for (const tok of toks) {
@@ -212,7 +247,7 @@ export class CardParser {
       const clean = splitWs(text).filter((t) => /[0-9A-Za-z가-힣]/.test(t)); // '_' '|' 같은 잡음 토큰 제거
       if (!clean.length) return;
       text = clean.join(" ");
-      const toks = this.splitGlued(joinSpacedHangul(clean));
+      const toks = this.mergeNamePieces(this.splitGlued(joinSpacedHangul(clean)));
       const titleToks = toks.filter((t) => this.isTitle(t));
       const deptToks = toks.filter((t) => !titleToks.includes(t) && this.isDept(t));
       const rest = toks.filter((t) => !titleToks.includes(t) && !deptToks.includes(t));
@@ -226,7 +261,7 @@ export class CardParser {
         if (deptToks.length && !card.department) card.department = deptToks.join(" ");
         const leftover = [];
         for (const t of rest) {
-          if (HANGUL_NAME_RE.test(t) && !this.stopwords.has(t)) nameCands.push([height + 5, idx, t]);
+          if (this.isName(t)) { const n = CardParser.nameOf(t); nameCands.push([this.nameScore(height, n) + 5, idx, n]); }
           else leftover.push(t);
         }
         if (leftover.length) {
@@ -238,7 +273,12 @@ export class CardParser {
       if (enTitle) { if (!card.title) card.title = enTitle; return; }
       if (this.companyKw.some((k) => text.includes(k))) { companies.push(text); return; }
       if (scoreA >= 1 && /\d/.test(text)) { addrParts.push(text); return; }
-      if (toks.length === 1 && HANGUL_NAME_RE.test(toks[0]) && !this.stopwords.has(toks[0])) { nameCands.push([height, idx, toks[0]]); return; }
+      if (toks.length === 1 && this.isName(toks[0])) { const n = CardParser.nameOf(toks[0]); nameCands.push([this.nameScore(height, n), idx, n]); return; }
+      // 한글 이름 + 영문 이름이 같은 줄: '홍길동 Hong Gil-dong'
+      const kr = toks.filter((t) => /[가-힣]/.test(t));
+      if (kr.length === 1 && this.isName(kr[0]) && toks.every((t) => t === kr[0] || /^[A-Za-z.\-]+$/.test(t))) {
+        const n = CardParser.nameOf(kr[0]); nameCands.push([this.nameScore(height, n), idx, n]); return;
+      }
       if (EN_NAME_RE.test(text)) { nameCands.push([height - 1000, idx, text]); return; }
       card.extra.push(text);
     });

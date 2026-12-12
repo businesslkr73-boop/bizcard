@@ -1,7 +1,7 @@
 {
   "name": "명함인식",
   "short_name": "명함인식",
-  "description": "명함을 찍으면 휴대폰 안에서 자동으로 읽어 명함첩에 저장",
+  "description": "명함을 찍으면 휴대폰 안에서 자동으로 읽어 명함첩에 저장합니다. by feedback loop for everything",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -11,7 +11,17 @@
   "theme_color": "#2457d6",
   "lang": "ko",
   "icons": [
-    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }
