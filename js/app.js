@@ -49,7 +49,19 @@ document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () 
 const canLiveCamera = !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
 if (!canLiveCamera) $("#btnCamera").classList.add("hidden");
 
-const focusBadge = $("#focusBadge"), camSelect = $("#camSelect");
+const focusBadge = $("#focusBadge"), camSelect = $("#camSelect"), btnOrient = $("#btnOrient");
+
+// 명함 방향: 가로(기본) / 세로. 마지막 선택을 기억한다
+function setOrientation(portrait) {
+  $(".guide").classList.toggle("portrait", portrait);
+  btnOrient.textContent = portrait ? "▯ 세로 명함 → 가로로" : "▭ 가로 명함 → 세로로";
+  localStorage.setItem("bizcard.portrait", portrait ? "1" : "0");
+  tracker?.reset?.();
+}
+btnOrient.addEventListener("click", (e) => {
+  e.stopPropagation(); // 화면 터치 초점과 겹치지 않게
+  setOrientation(!$(".guide").classList.contains("portrait"));
+});
 const tracker = new FocusTracker();
 let meterTimer = null;
 
@@ -63,6 +75,8 @@ async function startCamera(deviceId) {
   $("#btnShot").classList.remove("hidden");
   $("#btnRetake").classList.add("hidden");
   tracker.reset();
+  btnOrient.classList.remove("hidden");
+  setOrientation(localStorage.getItem("bizcard.portrait") === "1");
   startFocusMeter();
   fillCameraList();
   $("#camTip").textContent = isIOS
@@ -119,6 +133,7 @@ function startFocusMeter() {
 function stopCamera(keepButtons) {
   clearInterval(meterTimer); meterTimer = null;
   focusBadge.classList.add("hidden");
+  btnOrient.classList.add("hidden");
   $(".guide").classList.remove("good");
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;

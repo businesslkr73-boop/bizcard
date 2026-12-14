@@ -29,6 +29,50 @@ const CASES = [
   ["light_gray", "임재범", "title_first", "gothic", 0],
 ];
 
+// 세로 명함 (가상 인물·회사): 영문 주소, 82. 국제번호, 키워드 없는 회사명. rotate=90 이면 옆으로 누운 사진
+function makeVerticalCard(rotate) {
+  const W = 3000, H = 4000;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "#d9dadc"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#f7f5ee"; g.fillRect(650, 500, 1700, 2975);
+  g.fillStyle = "#1c2f6e"; g.font = 'bold 190px "Malgun Gothic"'; g.fillText("KPX", 1750, 820);
+  g.fillStyle = "#1a1a1a"; g.font = 'bold 120px "Malgun Gothic"'; g.fillText("홍 길 동", 760, 1850);
+  g.fillStyle = "#444"; g.font = '58px "Malgun Gothic"'; g.fillText("Hong, Gil-Dong", 1330, 1835);
+  g.font = '52px "Malgun Gothic"';
+  g.fillText("Chief Research Engineer/팀장/수석연구원", 760, 2000);
+  g.fillText("미래전자전개발단.3팀", 760, 2080);
+  g.fillText("Future System Security", 760, 2160);
+  g.fillStyle = "#1a1a1a"; g.font = 'bold 72px "Malgun Gothic"'; g.fillText("KPX Nova1", 760, 2360);
+  g.fillStyle = "#444"; g.font = '50px "Malgun Gothic"';
+  g.fillText("5F, 21, Pangyo-ro 255beon-gil, Bundang-gu,", 760, 2460);
+  g.fillText("Seongnam-si, Gyeonggi-do, Republic of Korea", 760, 2535);
+  g.font = '56px "Malgun Gothic"';
+  g.fillText("M   82.10.2345.6789", 760, 2700);
+  g.fillText("E   Gildong.Hong@kpxnova1.com", 760, 2790);
+  const out = rotate ? (() => { const r = document.createElement("canvas"); r.width = H; r.height = W; const q = r.getContext("2d");
+    q.translate(H / 2, W / 2); q.rotate((rotate * Math.PI) / 180); q.drawImage(c, -W / 2, -H / 2); return r; })() : c;
+  return new Promise((r) => out.toBlob(r, "image/jpeg", 0.9));
+}
+const VERTICAL_EXPECT = { name: "홍길동", company: "KPX Nova1", mobile: "010-2345-6789", email: "Gildong.Hong@kpxnova1.com", title: "팀장 수석연구원",
+  address: "5F, 21, Pangyo-ro 255beon-gil, Bundang-gu, Seongnam-si, Gyeonggi-do, Republic of Korea" };
+
+async function runVertical() {
+  const parser = await loadParser("../");
+  const out = [];
+  for (const rot of [0, 90, 270]) {
+    const t0 = performance.now();
+    const ocr = await recognize(await makeVerticalCard(rot));
+    const card = parser.parse(ocr.lines);
+    const miss = Object.entries(VERTICAL_EXPECT).filter(([k, v]) => card[k] !== v).map(([k, v]) => `${k}: '${card[k]}' (기대 '${v}')`);
+    out.push({ rot, detected: ocr.rotation, ok: Object.keys(VERTICAL_EXPECT).length - miss.length, total: Object.keys(VERTICAL_EXPECT).length,
+      sec: ((performance.now() - t0) / 1000).toFixed(1), miss, lines: ocr.lines.map((l) => l.text) });
+  }
+  window.__vertical = out;
+  return out;
+}
+window.runVertical = runVertical;
+
 function makeCard([id, name, layout, font, blur]) {
   const c = document.createElement("canvas"); c.width = 4000; c.height = 3000;
   const g = c.getContext("2d");

@@ -132,3 +132,10 @@ body { padding-bottom: env(safe-area-inset-bottom); }
 #camSelect { max-width: 11rem; }
 header nav .tab { white-space: nowrap; }
 @media (max-width: 420px) { .maker { font-size: .6rem; } header h1 { font-size: 1.05rem; } }
+
+/* v1.4 세로 명함 틀 */
+.guide.portrait { left: 50%; top: 50%; width: auto; height: 86%; aspect-ratio: 1 / 1.75; transform: translate(-50%, -50%); }
+.orient-btn { position: absolute; right: 10px; bottom: 10px; z-index: 2; padding: 6px 12px; border-radius: 999px; border: 0;
+  font-size: .85rem; font-weight: 600; color: #fff; background: rgba(0,0,0,.6); }
+.camera-box:not(.live) .orient-btn { display: none; }
+.guide.portrait span { display: none; } /* 세로 틀에서는 안내 문구가 명함을 가려서 숨김 (위쪽 초점 표시로 안내) */

@@ -185,5 +185,60 @@
    "name": "오세훈",
    "tel": "1588-0000"
   }
+ },
+ {
+  "id": "vertical_english_address",
+  "text": "KPX\n홍 길 동 Hong, Gil-Dong\nChief Research Engineer/팀장/수석연구원\n미래전자전개발단.3팀\nFuture System Security\nKPX Nova1\n5F, 21, Pangyo-ro 255beon-gil, Bundang-gu,\nSeongnam-si, Gyeonggi-do, Republic of Korea\nM 82.10.2345.6789\nE Gildong.Hong@kpxnova1.com\n",
+  "expected": {
+   "name": "홍길동",
+   "company": "KPX Nova1",
+   "department": "미래전자전개발단 3팀",
+   "title": "팀장 수석연구원",
+   "mobile": "010-2345-6789",
+   "email": "Gildong.Hong@kpxnova1.com",
+   "address": "5F, 21, Pangyo-ro 255beon-gil, Bundang-gu, Seongnam-si, Gyeonggi-do, Republic of Korea"
+  }
+ },
+ {
+  "id": "intl_tel_without_plus",
+  "text": "김영희 과장\nT 82.2.1234.5678\nM 82-10-9876-5432\n",
+  "expected": {
+   "name": "김영희",
+   "tel": "02-1234-5678",
+   "mobile": "010-9876-5432"
+  }
+ },
+ {
+  "id": "korean_address_two_lines",
+  "text": "이순신 대리\n가상물산(주)\n서울특별시 중구 세종대로 110\n가상빌딩 5층\n",
+  "expected": {
+   "name": "이순신",
+   "address": "서울특별시 중구 세종대로 110 가상빌딩 5층"
+  }
+ },
+ {
+  "id": "company_from_domain_ocr_l_vs_1",
+  "text": "홍길동 팀장\nKPX Noval\nE Gildong.Hong@kpxnova1.com\n",
+  "expected": {
+   "name": "홍길동",
+   "company": "KPX Nova1",
+   "email": "Gildong.Hong@kpxnova1.com"
+  }
+ },
+ {
+  "id": "domain_fixed_from_company_digit",
+  "text": "홍길동 팀장\nKPX Nova1\nE Gildong.Hong@kpxnoval.com\n",
+  "expected": {
+   "company": "KPX Nova1",
+   "email": "Gildong.Hong@kpxnova1.com"
+  }
+ },
+ {
+  "id": "misread_label_digit",
+  "text": "홍길동 팀장\n6 gildong@kpxnova1.com\n",
+  "expected": {
+   "email": "gildong@kpxnova1.com",
+   "extra": []
+  }
  }
 ]

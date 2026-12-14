@@ -1,6 +1,6 @@
 {
- "version": "1.1",
- "updated": "2026-12-12",
+ "version": "1.2",
+ "updated": "2026-12-14",
  "phone_labels": {
   "mobile": [
    "M",
@@ -191,7 +191,8 @@
  "department_weak_suffixes": [
   "부",
   "실",
-  "과"
+  "과",
+  "단"
  ],
  "department_words": [
   "총무부",
@@ -257,6 +258,14 @@
   {
    "source": "\\S+(로|길)\\s?\\d+",
    "flags": ""
+  },
+  {
+   "source": "[A-Za-z]+-(ro|gil|daero)\\b",
+   "flags": "i"
+  },
+  {
+   "source": "[A-Za-z]+-(gu|si|do|dong|eup|myeon|gun)\\b",
+   "flags": "i"
   },
   {
    "source": "\\S+(동|읍|면)\\s?\\d*",

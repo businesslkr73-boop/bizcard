@@ -9,10 +9,12 @@ export const FIELD_LABELS = {
 
 const EMAIL_RE = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+/g;
 const URL_RE = /(?:https?:\/\/)?(?:www\.)?[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.(?:co\.kr|go\.kr|or\.kr|ac\.kr|re\.kr|ne\.kr|com|net|org|kr|io|biz|info|ai|app|dev|me|co)(?:\/[^\s]*)?(?![A-Za-z0-9])/gi;
-const PHONE_RE = /(?:\+\s?82[\s.\-]*(?:\(0\)|0)?|\(?0)\d{1,3}\)?[\s.\-)]*\d{3,4}[\s.\-]*\d{4}(?!\d)|1[5-9]\d{2}[\s.\-]\d{4}(?!\d)/g;
+const PHONE_RE = /(?:\+\s?82[\s.\-]*(?:\(0\)|0)?|\(?0)\d{1,3}\)?[\s.\-)]*\d{3,4}[\s.\-]*\d{4}(?!\d)|82[\s.\-]+(?:\(0\)|0)?1\d[\s.\-]+\d{3,4}[\s.\-]+\d{4}(?!\d)|82[\s.\-]+(?:\(0\)|0)?[2-6]\d?[\s.\-]+\d{3,4}[\s.\-]+\d{4}(?!\d)|1[5-9]\d{2}[\s.\-]\d{4}(?!\d)/g;
 const HANGUL_NAME_RE = /^[가-힣]{2,4}$/;
 const EN_NAME_RE = /^[A-Z][a-z]+(?:[ \-][A-Z][a-z]+){1,2}$|^[A-Z]{2,}(?: [A-Z][a-z]+)+$/;
 const OTHER_LABELS = new Set(["E", "EMAIL", "MAIL", "이메일", "메일", "W", "WEB", "WWW", "URL", "HOMEPAGE", "홈페이지", "WEBSITE", "H"]);
+// 영문 주소 조각: Pangyo-ro, 255beon-gil, Bundang-gu, Seongnam-si, Gyeonggi-do
+const EN_ADDR_RE = /[A-Za-z]+-(?:ro|gil|daero|gu|si|do|dong|eup|myeon|gun)\b|Republic of Korea/gi;
 const STRONG_COMPANY = ["(주)", "㈜", "주식회사", "(유)", "유한회사", "(사)", "(재)", "사단법인", "재단법인", "Co.", "Ltd", "LTD", "Inc", "INC", "Corp", "CORP"];
 const DOMAIN_TAILS = ["co.kr", "or.kr", "go.kr", "ac.kr", "re.kr", "ne.kr", "com", "net", "org", "kr", "io"];
 const VALID_PREFIXES = ["02", "031", "032", "033", "041", "042", "043", "044", "051", "052", "053", "054", "055",
@@ -43,7 +45,7 @@ export function formatPhone(raw) {
 
 export function repairEmail(text) {
   text = text.replace(/\s*@\s*/g, "@");
-  return text.replace(/([a-z0-9._%+\-]+(?:\s[a-z0-9._%+\-]+)?)@([A-Za-z0-9.\-]+)/g, (_, local, domain) => {
+  return text.replace(/((?:[a-z0-9._%+\-]{2,}\s)?[a-z0-9._%+\-]+)@([A-Za-z0-9.\-]+)/g, (_, local, domain) => {
     local = local.replace(/([a-z0-9])\s(?=[a-z0-9])/g, "$1.");
     if (!domain.includes(".")) {
       for (const tail of DOMAIN_TAILS) {
@@ -140,7 +142,8 @@ export class CardParser {
     out.push(text.slice(pos));
     let rest = out.join(" ");
     if (found) {
-      rest = splitWs(rest).filter((t) => !OTHER_LABELS.has(normLabel(t)) && !(normLabel(t) in this.labelKind)).join(" ");
+      // 라벨을 잘못 읽은 한 글자(E→6)도 지운다
+      rest = splitWs(rest).filter((t) => !OTHER_LABELS.has(normLabel(t)) && !(normLabel(t) in this.labelKind) && normLabel(t).length > 1).join(" ");
       rest = rest.replace(/^[\s|/·•:,.\-]+|[\s|/·•:,.\-]+$/g, "");
     } else {
       rest = rest.replace(/^[ |]+|[ |]+$/g, "");
@@ -229,26 +232,68 @@ export class CardParser {
     if (dom !== site && dom.replace(/\./g, "").toLowerCase() === site.replace(/\./g, "").toLowerCase()) card.email = `${local}@${site}`;
   }
 
+  // 회사 키워드가 없을 때: 이메일·홈페이지 도메인과 글자가 같은 줄을 회사로 ('ABC Nova1' ↔ abcnova1.com).
+  // OCR이 1↔l, 0↔o 를 헷갈리므로 그 차이는 같은 글자로 보고, 숫자 쪽을 맞는 것으로 고친다.
+  static companyFromDomain(card, enLines) {
+    const doms = [];
+    if (card.email.includes("@")) doms.push(card.email.split("@")[1]);
+    if (card.website) doms.push(card.website.replace(/^(?:https?:\/\/)?(?:www\.)?/i, ""));
+    const bases = doms.map((d) => d.split(".")[0]).filter(Boolean);
+    if (!bases.length) return;
+    const fold = (k) => k.replace(/[li]/g, "1").replace(/o/g, "0");
+    for (const line of [...card.extra, ...enLines.filter((t) => t !== card.name)]) {
+      const key = line.toLowerCase().replace(/[^0-9a-z]/g, "");
+      const base = bases.find((b) => key.length >= 3 && fold(key) === fold(b.toLowerCase()));
+      if (!base) continue;
+      const chars = [...line], nb = [...base];
+      let bi = 0;
+      chars.forEach((ch, ci) => {
+        if (!/[0-9A-Za-z]/.test(ch)) return;
+        const b = base[bi];
+        if (/\d/.test(b) && !/\d/.test(ch)) chars[ci] = b;
+        else if (/\d/.test(ch) && !/\d/.test(b)) nb[bi] = ch;
+        bi++;
+      });
+      card.company = chars.join("");
+      const i = card.extra.indexOf(line);
+      if (i >= 0) card.extra.splice(i, 1);
+      const fixed = nb.join("");
+      if (fixed !== base) {
+        card.email = card.email.replace("@" + base, "@" + fixed);
+        card.website = card.website.replace(base, fixed);
+      }
+      return;
+    }
+  }
+
   /** lines: [{text, height?}] → 명함 항목 */
   parse(lines) {
     const card = emptyCard(lines.map((l) => l.text).join("\n"));
     const nameCands = []; // [점수, 줄번호, 이름]
     const addrParts = [];
     const companies = [];
+    let lastAddr = -9;
+    const enLines = [];
 
     lines.forEach((line, idx) => {
       const height = line.height || 0;
       let [text] = this.takeContacts(this.fixOcr(line.text.trim()), card);
       if (!text) return;
       const scoreA = this.addrScore(text);
-      if (scoreA >= 2 && /\d/.test(text)) { addrParts.push(text); return; }
+      const enAddr = (text.match(EN_ADDR_RE) || []).length >= 2; // 'Gil-Dong' 같은 이름 하나로는 주소로 보지 않음
+      if (scoreA >= 2 && (/\d/.test(text) || enAddr)) { addrParts.push(text); lastAddr = idx; return; }
+      if (scoreA >= 1 && lastAddr === idx - 1) { addrParts.push(text); lastAddr = idx; return; } // 두 줄로 나뉜 주소의 다음 줄
       if (STRONG_COMPANY.some((k) => text.includes(k))) { companies.push(text); return; }
 
-      const clean = splitWs(text).filter((t) => /[0-9A-Za-z가-힣]/.test(t)); // '_' '|' 같은 잡음 토큰 제거
+      // '팀장/수석연구원', '개발단.3팀' 처럼 붙은 것도 나눈다
+      const splitText = text.replace(/\//g, " ").replace(/([가-힣])\.(?=[0-9가-힣])/g, "$1 ");
+      const clean = splitWs(splitText).filter((t) => /[0-9A-Za-z가-힣]/.test(t)); // '_' '|' 같은 잡음 토큰 제거
       if (!clean.length) return;
       text = clean.join(" ");
       const toks = this.mergeNamePieces(this.splitGlued(joinSpacedHangul(clean)));
-      const titleToks = toks.filter((t) => this.isTitle(t));
+      let titleToks = toks.filter((t) => this.isTitle(t));
+      const krTitles = titleToks.filter((t) => /[가-힣]/.test(t));
+      if (krTitles.length) titleToks = krTitles; // 'Chief Research Engineer/팀장' → 한글 직함만, 영문 구절은 기타로
       const deptToks = toks.filter((t) => !titleToks.includes(t) && this.isDept(t));
       const rest = toks.filter((t) => !titleToks.includes(t) && !deptToks.includes(t));
       const enTitle = titleToks.length ? null : this.enTitle(text);
@@ -276,10 +321,10 @@ export class CardParser {
       if (toks.length === 1 && this.isName(toks[0])) { const n = CardParser.nameOf(toks[0]); nameCands.push([this.nameScore(height, n), idx, n]); return; }
       // 한글 이름 + 영문 이름이 같은 줄: '홍길동 Hong Gil-dong'
       const kr = toks.filter((t) => /[가-힣]/.test(t));
-      if (kr.length === 1 && this.isName(kr[0]) && toks.every((t) => t === kr[0] || /^[A-Za-z.\-]+$/.test(t))) {
+      if (kr.length === 1 && this.isName(kr[0]) && toks.every((t) => t === kr[0] || /^[A-Za-z.,\-]+$/.test(t))) {
         const n = CardParser.nameOf(kr[0]); nameCands.push([this.nameScore(height, n), idx, n]); return;
       }
-      if (EN_NAME_RE.test(text)) { nameCands.push([height - 1000, idx, text]); return; }
+      if (EN_NAME_RE.test(text)) { nameCands.push([height - 1000, idx, text]); enLines.push(text); return; }
       card.extra.push(text);
     });
 
@@ -290,6 +335,8 @@ export class CardParser {
     if (companies.length) {
       card.company = companies[0];
       card.extra.push(...companies.slice(1));
+    } else {
+      CardParser.companyFromDomain(card, enLines);
     }
     card.address = addrParts.join(" ");
     CardParser.crossCheckDomain(card);
