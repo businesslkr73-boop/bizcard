@@ -63,3 +63,34 @@ export async function saveFile(blob, filename) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/** 명함 한 장을 휴대폰 연락처에 저장한다 (웹은 연락처에 직접 쓸 수 없어 vCard 로 연락처 앱에 넘긴다).
+ *  - 아이폰: vCard 를 열면 Safari 가 연락처 미리보기를 띄운다 → '새로운 연락처 생성'
+ *  - 안드로이드: 공유 창 → '연락처' 앱 선택 → 저장 (공유가 안 되면 파일로 받아 열기)
+ *  돌려주는 값: 사용자에게 보여 줄 안내 문구 */
+export async function saveContact(card) {
+  const blob = toVcard([card]);
+  const filename = `${(card.name || card.company || "연락처").replace(/[\\/:*?"<>|]/g, "")}.vcf`;
+  if (IOS) {
+    const url = URL.createObjectURL(new Blob([blob], { type: "text/vcard" }));
+    window.location.href = url; // 페이지는 그대로 두고 연락처 미리보기 창이 뜬다
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return "연락처 화면이 뜨면 아래로 내려 '새로운 연락처 생성'을 누르세요.";
+  }
+  const file = new File([blob], filename, { type: "text/x-vcard" });
+  if (navigator.canShare?.({ files: [file] }) && /Android/i.test(navigator.userAgent)) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return "공유 창에서 '연락처'를 고른 뒤 저장하세요.";
+    } catch (e) {
+      if (e.name === "AbortError") return "";
+    }
+  }
+  await saveFile(blob, filename);
+  return "받은 연락처 파일(.vcf)을 열면 연락처에 추가됩니다.";
+}
+
+/** 전화·문자 링크용: 숫자와 + 만 남긴다 */
+export const telHref = (n) => String(n || "").replace(/[^\d+]/g, "");

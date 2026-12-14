@@ -139,3 +139,15 @@ header nav .tab { white-space: nowrap; }
   font-size: .85rem; font-weight: 600; color: #fff; background: rgba(0,0,0,.6); }
 .camera-box:not(.live) .orient-btn { display: none; }
 .guide.portrait span { display: none; } /* 세로 틀에서는 안내 문구가 명함을 가려서 숨김 (위쪽 초점 표시로 안내) */
+
+/* v1.5 전화 걸기 · 연락처 저장 */
+.biz .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; clear: both; }
+.biz .acts a, .biz .acts button { display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid var(--line, #d7dbe3); background: #fff; color: inherit; font-size: .88rem; text-decoration: none; cursor: pointer; }
+.biz .acts .call, .call-btn { background: #1e8e3e; border-color: #1e8e3e; color: #fff; }
+.biz .r a { color: inherit; text-decoration: none; }
+@media (max-width: 600px) { .biz .acts a, .biz .acts button { flex: 1 1 auto; justify-content: center; padding: 9px 10px; } }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0;
+  max-width: 90vw; padding: 10px 16px; border-radius: 10px; background: rgba(20,24,32,.92); color: #fff; font-size: .9rem;
+  transition: opacity .2s, transform .2s; pointer-events: none; z-index: 50; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

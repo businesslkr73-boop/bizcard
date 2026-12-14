@@ -2,7 +2,7 @@
 import { CARD_FIELDS, loadParser } from "./parser.js";
 import { recognize, setProgressHandler, getWorker } from "./ocr.js";
 import { db, requestPersist } from "./db.js";
-import { toCsv, toVcard, toBackup, fromBackup, saveFile } from "./exporter.js";
+import { toCsv, toVcard, toBackup, fromBackup, saveFile, saveContact, telHref } from "./exporter.js";
 import { openCamera, backCameras, focusAt, sharpness, FocusTracker } from "./camera.js";
 
 export const MAKER = "feedback loop for everything";
@@ -292,12 +292,67 @@ async function loadList() {
     return `<div class="biz" data-id="${c.id}">${thumb}
       <div class="n">${esc(c.name || "(이름 없음)")}<span class="t">${esc([c.department, c.title].filter(Boolean).join(" · "))}</span></div>
       <div class="c">${esc(c.company)}</div>
-      <div class="r">${[c.mobile && "📱 " + esc(c.mobile), c.tel && "☎ " + esc(c.tel), c.email && "✉ " + esc(c.email)].filter(Boolean).join("<br>")}</div>
+      <div class="r">${[
+        c.mobile && `<a href="tel:${telHref(c.mobile)}">📱 ${esc(c.mobile)}</a>`,
+        c.tel && `<a href="tel:${telHref(c.tel)}">☎ ${esc(c.tel)}</a>`,
+        c.email && `<a href="mailto:${esc(c.email)}">✉ ${esc(c.email)}</a>`,
+      ].filter(Boolean).join("<br>")}</div>
+      <div class="acts">${contactButtons(c)}</div>
     </div>`;
   }).join("") : `<div class="empty">${q ? "검색 결과가 없습니다." : "저장된 명함이 없습니다. 촬영 탭에서 명함을 찍어 보세요."}</div>`;
   $("#count").textContent = `(${all.length})`;
-  document.querySelectorAll(".biz").forEach((el) => el.addEventListener("click", () => openEdit(listCache.find((c) => c.id == el.dataset.id))));
+  document.querySelectorAll(".biz").forEach((el) => el.addEventListener("click", (e) => {
+    const card = listCache.find((c) => c.id == el.dataset.id);
+    if (e.target.closest("a")) return; // 전화·문자·메일 링크는 그대로 동작
+    const btn = e.target.closest("button[data-act]");
+    if (btn) { e.stopPropagation(); if (btn.dataset.act === "contact") addToContacts(card); return; }
+    openEdit(card);
+  }));
 }
+// 명함 카드의 빠른 버튼: 전화(휴대폰·회사), 문자, 메일, 연락처 저장
+function contactButtons(c) {
+  const b = [];
+  if (c.mobile) b.push(`<a class="call" href="tel:${telHref(c.mobile)}">📞 휴대폰</a>`);
+  if (c.tel) b.push(`<a class="${c.mobile ? "" : "call"}" href="tel:${telHref(c.tel)}">☎ 회사</a>`);
+  if (c.mobile) b.push(`<a href="sms:${telHref(c.mobile)}">💬 문자</a>`);
+  if (c.email) b.push(`<a href="mailto:${esc(c.email)}">✉ 메일</a>`);
+  b.push(`<button type="button" data-act="contact">👤 연락처 저장</button>`);
+  return b.join("");
+}
+
+// 전화 걸기: 휴대폰 → 회사 번호 순
+function callNumber(c) {
+  const n = c.mobile || c.tel;
+  if (!n) return false;
+  window.location.href = `tel:${telHref(n)}`;
+  return true;
+}
+
+async function addToContacts(c, statusTarget) {
+  if (!c.name && !c.company) { alert("이름이나 회사를 먼저 입력해 주세요."); return; }
+  if (!c.mobile && !c.tel && !c.email && !confirm("전화번호·이메일이 없습니다. 그래도 연락처에 저장할까요?")) return;
+  try {
+    const msg = await saveContact(c);
+    if (msg) (statusTarget ? setStatus(msg, "ok") : toast(msg));
+  } catch (e) {
+    alert("연락처 저장 실패: " + e.message);
+  }
+}
+
+let toastTimer;
+function toast(msg) {
+  let el = $("#toast");
+  if (!el) { el = document.createElement("div"); el.id = "toast"; el.className = "toast"; document.body.appendChild(el); }
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 4000);
+}
+
+// 인식 결과 화면의 버튼
+$("#btnScanCall").addEventListener("click", () => {
+  if (!callNumber(formData(form))) setStatus("전화번호가 없습니다. 휴대폰 또는 전화 칸을 확인하세요.", "error");
+});
+$("#btnScanContact").addEventListener("click", () => addToContacts(formData(form), true));
+
 async function refreshCount() { $("#count").textContent = `(${(await db.all()).length})`; }
 
 const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -319,8 +374,13 @@ function openEdit(card) {
 dlg.addEventListener("close", async () => {
   if (!editing) return;
   const action = dlg.returnValue;
-  if (action === "save") await db.put({ ...editing, ...formData(editForm) });
-  else if (action === "vcf") return saveFile(toVcard([{ ...editing, ...formData(editForm) }]), `${editing.name || "명함"}.vcf`);
+  const edited = { ...editing, ...formData(editForm) };
+  if (action === "save") await db.put(edited);
+  else if (action === "vcf" || action === "call") {
+    await db.put(edited); // 고친 내용을 먼저 저장
+    if (action === "call" && !callNumber(edited)) toast("전화번호가 없습니다.");
+    if (action === "vcf") await addToContacts(edited);
+  }
   else if (action === "delete") {
     if (!confirm("이 명함을 삭제할까요? 되돌릴 수 없습니다.")) return;
     await db.remove(editing.id);
